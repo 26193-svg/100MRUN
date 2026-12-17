@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>초고퀄리티 100M 스프린트 2인용</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Orbitron:wght@500;700&display=swap');
+
+        :root {
+            --p1-color: #3b82f6; /* Blue */
+            --p2-color: #ef4444; /* Red */
+            --warning: #f59e0b;
+            --success: #10b981;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: white;
+            font-family: 'Black Han Sans', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 1200px;
+            aspect-ratio: 16 / 7;
+            background: #1e293b;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.9);
+            border: 2px solid #334155;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Speed lines overlay */
+        #speed-lines {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            background: radial-gradient(circle, transparent 40%, rgba(0,0,0,0.8) 100%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            mix-blend-mode: overlay;
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            padding: 15px 30px;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+        }
+
+        .hud-player {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 30%;
+        }
+
+        .hud-center {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 40%;
+        }
+
+        .hud-text {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.8rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+
+        .boost-container {
+            width: 100%;
+            max-width: 200px;
+            height: 20px;
+            background: rgba(0,0,0,0.6);
+            border: 2px solid #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            margin-top: 5px;
+        }
+
+        .boost-bar {
+            height: 100%;
+            width: 0%;
+            transition: width 0.1s;
+        }
+        .boost-bar.p1 { background: linear-gradient(90deg, #1e3a8a, #3b82f6); }
+        .boost-bar.p2 { background: linear-gradient(90deg, #7f1d1d, #ef4444); }
+
+        .boost-text {
+            position: absolute;
+            width: 100%;
+            text-align: center;
+            font-size: 0.8rem;
+            line-height: 16px;
+            mix-blend-mode: difference;
+        }
+
+        .overlay-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+            z-index: 50;
+        }
+
+        .hidden { display: none !important; }
+
+        .btn {
+            background: linear-gradient(135deg, var(--warning), #d97706);
+            border: 2px solid #fcd34d;
+            padding: 15px 40px;
+            font-size: 2rem;
+            border-radius: 12px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.5);
+        }
+        .btn:hover { transform: scale(1.05); }
+        .btn:active { transform: scale(0.95); }
+
+        .announce-text {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 6rem;
+            text-shadow: 0 0 30px rgba(255,255,255,0.5), 5px 5px 0 #000;
+            color: var(--warning);
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.2s, transform 0.2s;
+            z-index: 45;
+        }
+        .announce-text.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1.2);
+        }
+
+        #flash {
+            position: absolute; top:0; left:0; width:100%; height:100%;
+            background: white; opacity: 0; pointer-events: none; z-index: 60;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="1200" height="525"></canvas>
+        <div id="speed-lines"></div>
+        <div id="flash"></div>
+
+        <!-- HUD -->
+        <div class="ui-layer">
+            <div class="hud">
+                <div class="hud-player">
+                    <div class="text-sm text-blue-300">PLAYER 1 (방향키 ◀ ▶ / 부스트: ↑)</div>
+                    <div id="ui-p1-speed" class="hud-text text-blue-400">0 km/h</div>
+                    <div class="boost-container">
+                        <div id="boost-bar-p1" class="boost-bar p1"></div>
+                        <div id="boost-text-p1" class="boost-text">BOOST (↑)</div>
+                    </div>
+                </div>
+                
+                <div class="hud-center">
+                    <div class="text-sm text-gray-300">DISTANCE : <span id="ui-distance" class="text-green-400 text-lg">0.0m</span> / 100m</div>
+                    <div id="ui-time" class="hud-text text-white text-5xl">00.00</div>
+                </div>
+
+                <div class="hud-player">
+                    <div class="text-sm text-red-300">PLAYER 2 (A D / 부스트: W)</div>
+                    <div id="ui-p2-speed" class="hud-text text-red-400">0 km/h</div>
+                    <div class="boost-container">
+                        <div id="boost-bar-p2" class="boost-bar p2"></div>
+                        <div id="boost-text-p2" class="boost-text">BOOST (W)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="announcement" class="announce-text">준비...</div>
+
+        <!-- Start Screen -->
+        <div id="screen-start" class="overlay-screen">
+            <h1 class="text-7xl text-yellow-400 mb-4 drop-shadow-lg" style="font-family: 'Orbitron', sans-serif; font-style: italic;">100M PvP SPRINT</h1>
+            <div class="flex gap-10 mb-8 w-full max-w-3xl justify-center">
+                <div class="bg-blue-900/60 p-6 rounded-xl border-2 border-blue-500 text-center flex-1">
+                    <h2 class="text-3xl text-blue-300 mb-2">PLAYER 1</h2>
+                    <p class="text-lg">달리기: <strong>좌/우 방향키</strong></p>
+                    <p class="text-lg">부스터: <strong>위 방향키(↑)</strong></p>
+                </div>
+                <div class="bg-red-900/60 p-6 rounded-xl border-2 border-red-500 text-center flex-1">
+                    <h2 class="text-3xl text-red-300 mb-2">PLAYER 2</h2>
+                    <p class="text-lg">달리기: <strong>A / D 키</strong></p>
+                    <p class="text-lg">부스터: <strong>W 키</strong></p>
+                </div>
+            </div>
+            <button id="btn-start" class="btn">대결 시작</button>
+        </div>
+
+        <!-- Result Screen -->
+        <div id="screen-result" class="overlay-screen hidden">
+            <h1 id="result-title" class="text-7xl text-yellow-400 mb-2">P1 WIN!</h1>
+            <p id="result-desc" class="text-2xl mb-8 text-white">엄청난 속도였습니다!</p>
+            <div class="flex gap-8 mb-8">
+                <div class="text-center bg-blue-900/50 p-6 rounded-lg border border-blue-500 min-w-[200px]">
+                    <div class="text-lg text-blue-300">P1 기록</div>
+                    <div id="result-p1-time" class="text-4xl text-white font-bold font-sans">00.00초</div>
+                </div>
+                <div class="text-center bg-red-900/50 p-6 rounded-lg border border-red-500 min-w-[200px]">
+                    <div class="text-lg text-red-300">P2 기록</div>
+                    <div id="result-p2-time" class="text-4xl text-gray-300 font-bold font-sans">00.00초</div>
+                </div>
+            </div>
+            <button id="btn-restart" class="btn">다시 대결하기</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const AudioSys = {
+            ctx: null,
+            init: function() {
+                if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            },
+            playTone: function(freq, type, duration, vol=0.1) {
+                if(!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            }
+        };
+
+        const TARGET_METERS = 100;
+        const PIXELS_PER_METER = 120; // 스케일 조정
+        const TOTAL_DISTANCE = TARGET_METERS * PIXELS_PER_METER;
+        
+        let gameState = 'MENU'; // MENU, READY, RACING, FINISHED
+        let startTime = 0;
+        let currentTime = 0;
+        let cameraX = 0;
+        let particles = [];
+        let speedLinesActive = false;
+        let readyTimer = 0;
+
+        const uiElements = {
+            start: document.getElementById('screen-start'),
+            result: document.getElementById('screen-result'),
+            distance: document.getElementById('ui-distance'),
+            time: document.getElementById('ui-time'),
+            announce: document.getElementById('announcement'),
+            resTitle: document.getElementById('result-title'),
+            resDesc: document.getElementById('result-desc'),
+            resP1Time: document.getElementById('result-p1-time'),
+            resP2Time: document.getElementById('result-p2-time'),
+            flash: document.getElementById('flash'),
+            speedLines: document.getElementById('speed-lines'),
+            p1Speed: document.getElementById('ui-p1-speed'),
+            p2Speed: document.getElementById('ui-p2-speed'),
+            p1BoostBar: document.getElementById('boost-bar-p1'),
+            p2BoostBar: document.getElementById('boost-bar-p2'),
+            p1BoostText: document.getElementById('boost-text-p1'),
+            p2BoostText: document.getElementById('boost-text-p2')
+        };
+
+        class Runner {
+            constructor(id, x, y, color) {
+                this.id = id;
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                
+                this.distance = 0;
+                this.speed = 0;
+                this.maxSpeed = 35; // 기본 최고 속도 대폭 상향
+                this.acceleration = 2.5; // 가속도 상향
+                this.friction = 0.95;
+                
+                this.cycle = 0;
+                this.finished = false;
+                this.finishTime = 0;
+                this.falseStart = false;
+
+                this.boostGauge = 0;
+                this.maxBoost = 100;
+                this.isBoosting = false;
+                this.boostTimer = 0;
+                this.lastFoot = null;
+            }
+
+            update(dt) {
+                if (gameState !== 'RACING') {
+                    this.speed *= 0.8;
+                } else if (!this.finished) {
+                    this.speed *= this.friction;
+                    
+                    if (this.isBoosting) {
+                        this.speed += 1.5; // 부스터 시 엄청난 가속
+                        this.boostTimer -= dt;
+                        if (this.boostTimer <= 0) {
+                            this.isBoosting = false;
+                            this.maxSpeed = 35;
+                        }
+                    }
+                } else {
+                    this.speed *= 0.92;
+                }
+
+                this.distance += this.speed;
+
+                if (this.distance >= TOTAL_DISTANCE && !this.finished) {
+                    this.finished = true;
+                    this.finishTime = (Date.now() - startTime) / 1000;
+                }
+
+                if (this.speed > 1) {
+                    this.cycle += this.speed * 0.012;
+                    if (Math.random() < this.speed * 0.03) {
+                        spawnDust(this.distance + this.x - 20, this.y + 40, this.color);
+                    }
+                } else {
+                    this.cycle = 0;
+                }
+            }
+
+            stride(foot) {
+                if (gameState === 'READY') {
+                    this.falseStart = true;
+                    handleFalseStart(this.id);
+                    return;
+                }
+                if (gameState !== 'RACING' || this.finished) return;
+
+                if (foot !== this.lastFoot) {
+                    this.speed = Math.min(this.speed + this.acceleration, this.maxSpeed);
+                    this.lastFoot = foot;
+                    
+                    if (!this.isBoosting) {
+                        this.boostGauge = Math.min(this.boostGauge + 3, this.maxBoost);
+                    }
+                } else {
+                    this.speed *= 0.85; // 패널티
+                }
+            }
+
+            activateBoost() {
+                if (this.boostGauge >= this.maxBoost && !this.isBoosting && gameState === 'RACING') {
+                    this.isBoosting = true;
+                    this.boostGauge = 0;
+                    this.boostTimer = 1500; // 1.5초 부스트
+                    this.maxSpeed = 55; // 한계 돌파
+                    this.speed += 10; // 즉발 가속
+                    AudioSys.playTone(800, 'sawtooth', 0.4, 0.2);
+                    flashScreen(this.color);
+                }
+            }
+
+            draw(ctx, camX) {
+                const screenX = this.distance + this.x - camX;
+                ctx.save();
+                ctx.translate(screenX, this.y);
+
+                // 모션 블러 효과 (빠를수록 강하게)
+                if (this.speed > 20) {
+                    ctx.globalAlpha = 0.3;
+                    for(let i=1; i<=3; i++) {
+                        ctx.fillStyle = this.color;
+                        ctx.beginPath();
+                        ctx.arc(-this.speed * i * 0.2, -20, 15, 0, Math.PI*2);
+                        ctx.fill();
+                    }
+                    ctx.globalAlpha = 1.0;
+                }
+
+                const swing = Math.sin(this.cycle);
+                const legSwing = swing * 35;
+                const armSwing = swing * 25;
+
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 12;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                // Back Arm & Leg
+                ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(-armSwing, 0); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(legSwing, 40); ctx.stroke();
+
+                // Body
+                ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(0, 10); ctx.stroke();
+
+                // Head
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath(); ctx.arc(0, -35, 14, 0, Math.PI*2); ctx.fill();
+
+                // Front Arm & Leg
+                ctx.beginPath(); ctx.moveTo(0, 10); ctx.lineTo(-legSwing, 40); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(armSwing, 0); ctx.stroke();
+
+                // Player ID Tag
+                ctx.fillStyle = '#fff';
+                ctx.font = '16px Black Han Sans';
+                ctx.textAlign = 'center';
+                ctx.fillText(this.id, 0, -60);
+
+                ctx.restore();
+            }
+        }
+
+        let p1, p2;
+
+        function spawnDust(x, y, color) {
+            particles.push({
+                x: x, y: y,
+                vx: -Math.random() * 5 - 2, // 먼지도 더 빠르게
+                vy: -Math.random() * 3,
+                life: 1.0,
+                color: 'rgba(200, 180, 150, 0.6)'
+            });
+        }
+
+        function drawEnvironment(ctx, camX) {
+            // Motion blur background clear based on speed
+            const maxCamSpeed = Math.max(p1.speed, p2.speed);
+            if (maxCamSpeed > 30) {
+                ctx.fillStyle = `rgba(15, 23, 42, 0.4)`; // Blur effect
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else {
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            // 아주 빠른 패럴랙스 트랙 라인
+            ctx.fillStyle = '#991b1b'; // Dark red track
+            ctx.fillRect(0, 300, canvas.width, canvas.height - 300);
+
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 6;
+            const lineOffset = -(camX * 1.5 % 150); // 엄청난 속도감
+            
+            for(let i=0; i<3; i++) {
+                let y = 350 + (i * 70);
+                ctx.beginPath();
+                ctx.setLineDash([80, 70]);
+                ctx.lineDashOffset = -lineOffset;
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+
+            // 거리 마커 및 피니시 라인
+            for(let m=10; m<=100; m+=10) {
+                const mx = (m * PIXELS_PER_METER) - camX + 200; 
+                if (mx > -200 && mx < canvas.width + 200) {
+                    ctx.fillStyle = '#fff';
+                    ctx.font = 'bold 36px Orbitron';
+                    ctx.fillText(m + 'M', mx - 40, 330);
+                    
+                    if (m === 100) {
+                        ctx.fillStyle = '#fff';
+                        ctx.fillRect(mx, 340, 60, 200);
+                        ctx.fillStyle = '#000';
+                        for(let r=0; r<200; r+=25) {
+                            ctx.fillRect(mx, 340+r, 30, 25);
+                            ctx.fillRect(mx+30, 365+r, 30, 25);
+                        }
+                    } else {
+                        ctx.fillRect(mx, 340, 10, 200);
+                    }
+                }
+            }
+        }
+
+        function drawParticles(ctx, camX) {
+            for(let i=particles.length-1; i>=0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.03;
+                
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.fillStyle = p.color.replace('0.6', (p.life*0.6).toFixed(2));
+                ctx.beginPath();
+                ctx.arc(p.x - camX, p.y, p.life * 8, 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+
+        let lastTime = 0;
+        
+        function showMessage(text, color, keep = false) {
+            uiElements.announce.innerText = text;
+            uiElements.announce.style.color = color;
+            uiElements.announce.classList.add('show');
+            if (!keep) {
+                setTimeout(() => uiElements.announce.classList.remove('show'), 1200);
+            }
+        }
+
+        function flashScreen(color = 'white') {
+            uiElements.flash.style.background = color;
+            uiElements.flash.style.opacity = 0.6;
+            uiElements.flash.style.transition = 'none';
+            setTimeout(() => {
+                uiElements.flash.style.transition = 'opacity 0.5s ease-out';
+                uiElements.flash.style.opacity = 0;
+            }, 50);
+        }
+
+        function handleFalseStart(playerId) {
+            gameState = 'FINISHED';
+            clearTimeout(readyTimer);
+            showMessage(`${playerId} 부정 출발!`, "var(--danger)", true);
+            AudioSys.playTone(150, 'sawtooth', 0.5);
+            setTimeout(resetGame, 2500);
+        }
+
+        function updateHUD() {
+            let maxDist = Math.max(p1.distance, p2.distance);
+            let distMeters = (maxDist / PIXELS_PER_METER).toFixed(1);
+            if (distMeters > TARGET_METERS) distMeters = TARGET_METERS.toFixed(1);
+            uiElements.distance.innerText = `${distMeters}m`;
+
+            if (gameState === 'RACING') {
+                currentTime = (Date.now() - startTime) / 1000;
+            }
+            uiElements.time.innerText = currentTime.toFixed(2);
+
+            // Speed
+            uiElements.p1Speed.innerText = Math.floor(p1.speed * 2.5) + ' km/h';
+            uiElements.p2Speed.innerText = Math.floor(p2.speed * 2.5) + ' km/h';
+
+            // Boost P1
+            uiElements.p1BoostBar.style.width = p1.boostGauge + '%';
+            if (p1.boostGauge >= 100) {
+                uiElements.p1BoostBar.style.background = '#60a5fa';
+                uiElements.p1BoostText.innerText = 'PRESS UP!';
+            } else {
+                uiElements.p1BoostBar.style.background = 'linear-gradient(90deg, #1e3a8a, #3b82f6)';
+                uiElements.p1BoostText.innerText = 'CHARGING';
+            }
+
+            // Boost P2
+            uiElements.p2BoostBar.style.width = p2.boostGauge + '%';
+            if (p2.boostGauge >= 100) {
+                uiElements.p2BoostBar.style.background = '#f87171';
+                uiElements.p2BoostText.innerText = 'PRESS W!';
+            } else {
+                uiElements.p2BoostBar.style.background = 'linear-gradient(90deg, #7f1d1d, #ef4444)';
+                uiElements.p2BoostText.innerText = 'CHARGING';
+            }
+
+            // Speed Lines Effect
+            if (Math.max(p1.speed, p2.speed) > 30) {
+                uiElements.speedLines.style.opacity = 1;
+            } else {
+                uiElements.speedLines.style.opacity = 0;
+            }
+        }
+
+        function checkGameEnd() {
+            if (p1.finished && p2.finished && gameState === 'RACING') {
+                gameState = 'FINISHED';
+                
+                setTimeout(() => {
+                    uiElements.result.classList.remove('hidden');
+                    uiElements.resP1Time.innerText = p1.finishTime.toFixed(2) + '초';
+                    uiElements.resP2Time.innerText = p2.finishTime.toFixed(2) + '초';
+
+                    if (p1.finishTime < p2.finishTime) {
+                        uiElements.resTitle.innerText = "P1 WIN!";
+                        uiElements.resTitle.style.color = "var(--p1-color)";
+                    } else if (p2.finishTime < p1.finishTime) {
+                        uiElements.resTitle.innerText = "P2 WIN!";
+                        uiElements.resTitle.style.color = "var(--p2-color)";
+                    } else {
+                        uiElements.resTitle.innerText = "DRAW!";
+                        uiElements.resTitle.style.color = "white";
+                    }
+                    AudioSys.playTone(600, 'sine', 0.4);
+                }, 1000);
+            }
+        }
+
+        function gameLoop(timestamp) {
+            let dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            // 선두 카메라 추적
+            let targetCamX = Math.max(p1.distance, p2.distance);
+            cameraX += (targetCamX - cameraX) * 0.15; // 카메라 이동 속도 상승
+
+            drawEnvironment(ctx, cameraX);
+
+            // Track divider
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.fillRect(0, 420, canvas.width, 5);
+
+            p2.update(dt); p2.draw(ctx, cameraX); // P2 Top Lane
+            p1.update(dt); p1.draw(ctx, cameraX); // P1 Bottom Lane
+
+            drawParticles(ctx, cameraX);
+            updateHUD();
+            checkGameEnd();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (gameState === 'MENU' || gameState === 'FINISHED') return;
+
+            // Player 1 (Left/Right/Up)
+            if (e.code === 'ArrowLeft') { e.preventDefault(); p1.stride('L'); }
+            if (e.code === 'ArrowRight') { e.preventDefault(); p1.stride('R'); }
+            if (e.code === 'ArrowUp') { e.preventDefault(); p1.activateBoost(); }
+
+            // Player 2 (A/D/W)
+            if (e.code === 'KeyA') { e.preventDefault(); p2.stride('L'); }
+            if (e.code === 'KeyD') { e.preventDefault(); p2.stride('R'); }
+            if (e.code === 'KeyW') { e.preventDefault(); p2.activateBoost(); }
+        });
+
+        function resetGame() {
+            p1 = new Runner('P1', 200, 460, '#3b82f6'); // Bottom
+            p2 = new Runner('P2', 200, 380, '#ef4444'); // Top
+            
+            cameraX = 0;
+            particles = [];
+            currentTime = 0;
+            
+            uiElements.announce.classList.remove('show');
+            uiElements.start.classList.add('hidden');
+            uiElements.result.classList.add('hidden');
+            
+            updateHUD();
+            startSequence();
+        }
+
+        function startSequence() {
+            gameState = 'READY';
+            AudioSys.playTone(400, 'square', 0.1);
+            showMessage("준비...", "var(--warning)", true);
+
+            readyTimer = setTimeout(() => {
+                if (gameState !== 'READY') return;
+                AudioSys.playTone(800, 'square', 0.4);
+                showMessage("출발!", "var(--success)");
+                gameState = 'RACING';
+                startTime = Date.now();
+            }, 2000 + Math.random() * 1500); // 2~3.5s 랜덤
+        }
+
+        document.getElementById('btn-start').addEventListener('click', () => {
+            AudioSys.init();
+            resetGame();
+        });
+        
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            resetGame();
+        });
+
+        // Init
+        p1 = new Runner('P1', 200, 460, '#3b82f6');
+        p2 = new Runner('P2', 200, 380, '#ef4444');
+        requestAnimationFrame(gameLoop);
+
+    </script>
+</body>
+</html>
